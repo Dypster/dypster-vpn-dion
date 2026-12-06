@@ -9,6 +9,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 
 // Фирменный стиль Dypster «Искра»: лайм на графите.
 internal val Lime = Color(0xFFC8FF3D)
@@ -44,8 +45,9 @@ internal fun dypsterColors(dark: Boolean): ColorScheme = if (dark) darkColorSche
 
 internal fun dypsterTypography(): Typography {
     val b = Typography()
-    fun TextStyle.body() = copy(fontFamily = Montserrat)
-    fun TextStyle.head() = copy(fontFamily = Unbounded)
+    // Высота строки — относительно размера шрифта (em), иначе мелкий текст получает огромные интервалы
+    fun TextStyle.body() = copy(fontFamily = Montserrat, lineHeight = 1.3.em)
+    fun TextStyle.head() = copy(fontFamily = Unbounded, lineHeight = 1.2.em)
     return Typography(
         displayLarge = b.displayLarge.head(), displayMedium = b.displayMedium.head(), displaySmall = b.displaySmall.head(),
         headlineLarge = b.headlineLarge.head(), headlineMedium = b.headlineMedium.head(), headlineSmall = b.headlineSmall.head(),

@@ -61,7 +61,7 @@ internal class SettingsActions(
                 Section("Оформление")
                 Card {
                     Text("Тема", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Segmented(listOf("system" to "Как в системе", "dark" to "Тёмная", "light" to "Светлая"), theme, dark, actions.onTheme)
+                    Segmented(listOf("system" to "Авто", "dark" to "Тёмная", "light" to "Светлая"), theme, dark, actions.onTheme)
                     Text("Анимации", fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 4.dp))
                     Segmented(listOf("bright" to "Яркие", "calm" to "Спокойные", "none" to "Без"), anim, dark, actions.onAnim)
                 }
@@ -127,7 +127,7 @@ internal class SettingsActions(
             val bg by animateColorAsState(if (sel) Lime else Color.Transparent, tween(250), label = "seg")
             Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(bg).clickable(role = Role.RadioButton) { onPick(id) }
                 .padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (sel) Graphite else c.onSurface)
+                Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (sel) Graphite else c.onSurface, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }
