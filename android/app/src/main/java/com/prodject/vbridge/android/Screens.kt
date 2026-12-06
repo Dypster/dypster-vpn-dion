@@ -68,6 +68,10 @@ import java.util.Locale
     }
     val accentText = if (dark) Lime else c.primary
     val inf = rememberInfiniteTransition(label = "home")
+    val hello by ConnectorState.hello.collectAsState()
+    val uri = LocalUriHandler.current
+    val expires = (profile?.expires ?: 0L).takeIf { it > 0 } ?: (hello?.expires ?: 0L)
+    val expiresText = if (expires > 0) SimpleDateFormat("dd.MM.yyyy", Locale("ru")).format(Date(expires * 1000)) else null
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(12.dp))
         Text(when { connected -> "VPN ВКЛЮЧЁН"; connecting -> "ПОДОЖДИТЕ"; else -> "VPN ВЫКЛЮЧЕН" },
@@ -75,6 +79,23 @@ import java.util.Locale
         Text(when { connected -> "Вы под защитой"; connecting -> "Подключаемся…"; profile == null -> "Добавьте ключ"; else -> "Нажмите, чтобы\nподключить" },
             fontFamily = Unbounded, fontSize = 28.sp, lineHeight = 34.sp, textAlign = TextAlign.Center, color = c.onBackground, modifier = Modifier.padding(top = 8.dp))
         Text(if (connecting) "ищем рабочий путь" else " ", fontSize = 15.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        hello?.announce?.takeIf { it.isNotBlank() }?.let { text ->
+            Surface(shape = RoundedCornerShape(16.dp), color = accentText.copy(alpha = 0.10f), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Rounded.Campaign, null, tint = accentText)
+                    Text(text, fontSize = 14.sp)
+                }
+            }
+        }
+        hello?.takeIf { it.latestCode > BuildConfig.VERSION_CODE && it.apkUrl.startsWith("https://") }?.let { h ->
+            Surface(onClick = { runCatching { uri.openUri(h.apkUrl) } }, shape = RoundedCornerShape(16.dp), color = c.surface,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Rounded.SystemUpdate, null, tint = accentText)
+                    Text("Доступна версия ${h.latestVersion} — нажмите, чтобы скачать", fontSize = 14.sp, modifier = Modifier.weight(1f))
+                }
+            }
+        }
 
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val btn = 210.dp
@@ -126,7 +147,8 @@ import java.util.Locale
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Выход в интернет", fontSize = 12.sp, color = c.onSurfaceVariant)
-                            Text("Германия · через Dypster", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                            Text(hello?.takeIf { it.exit.isNotBlank() }?.let { "${it.exit} · ${it.country}" } ?: "Германия · через Dypster",
+                                fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
                         }
                         Text("защищено", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentText,
                             modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(accentText.copy(alpha = 0.13f)).padding(horizontal = 10.dp, vertical = 6.dp))
@@ -138,6 +160,7 @@ import java.util.Locale
                         Text("Ключ", fontSize = 12.sp, color = c.onSurfaceVariant)
                         Text(profile?.name ?: "Нет ключа — нажмите, чтобы добавить", fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                        if (profile != null && expiresText != null) Text("действует до $expiresText", fontSize = 12.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
                     }
                     Icon(Icons.Rounded.ChevronRight, null, tint = c.onSurfaceVariant)
                 }

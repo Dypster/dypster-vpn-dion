@@ -104,6 +104,8 @@ class ConnectorVpnService : VpnService() {
                 // remain outside its own tunnel, including sockets opened by Go.
                 .addDisallowedApplication(packageName)
                 .setBlocking(false)
+            // Dypster: выбранные приложения идут мимо VPN (банки, госуслуги и т.п.)
+            ClientStore(this).bypass().forEach { pkg -> if (pkg != packageName) runCatching { builder.addDisallowedApplication(pkg) } }
             val dns = settings.optString("dns").split(',').map { it.trim() }.filter { it.isNotBlank() && !it.contains(':') }
             (dns.ifEmpty { listOf("1.1.1.1", "1.0.0.1") }).forEach { builder.addDnsServer(it) }
             builder.setConfigureIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
@@ -128,9 +130,16 @@ class ConnectorVpnService : VpnService() {
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(), callback)
             var notificationTick = 0
             var lastCallUrl = ""
+            var helloTick = 0
+            val limitHit = java.util.concurrent.atomic.AtomicBoolean(false)
             while (true) {
                 currentCoroutineContext().ensureActive()
                 native.error().takeIf { it.isNotBlank() }?.let { error(it) }
+                // Dypster: отметка на сервере раз в минуту (имя устройства, срок, встречи, объявления, лимит устройств)
+                if (helloTick++ % 60 == 2) scope.launch(Dispatchers.IO) {
+                    if (Hello.ping(this@ConnectorVpnService, profile)?.limitExceeded == true) limitHit.set(true)
+                }
+                if (limitHit.get()) error("На этом ключе уже подключено максимальное число устройств. Отключите VPN на другом устройстве.")
                 val stats = JSONObject(native.stats())
                 val callUrl = stats.optString("call_url")
                 if (callUrl.startsWith("https://dion.vc/event/") && callUrl != lastCallUrl) {

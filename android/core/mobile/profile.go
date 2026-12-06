@@ -30,6 +30,7 @@ type profile struct {
 	Workers       int      `json:"workers"`
 	Cookie        string   `json:"cookie,omitempty"`
 	UseDION       bool     `json:"useDION,omitempty"`
+	Expires       int64    `json:"expires,omitempty"` // Dypster: срок ключа (unix), из &exp=
 }
 
 // ImportProfile accepts SRTP vkturnproxy/vbridge links, encrypted CSQTT
@@ -97,6 +98,9 @@ func ImportProfile(raw string) (string, error) {
 		p.Token = fields["token"]
 		if fields["hashes"] != "" {
 			p.Hashes = strings.Split(fields["hashes"], "+")
+		}
+		if e, err := strconv.ParseInt(fields["exp"], 10, 64); err == nil && e > 0 { // Dypster: срок ключа
+			p.Expires = e
 		}
 		if fields["dion"] == "1" { // Dypster: ключ для режима DION
 			p.UseDION = true

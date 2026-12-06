@@ -38,11 +38,13 @@ internal class SettingsActions(
     val onDionLogin: () -> Unit,
     val onDionLogout: () -> Unit,
     val onLicenses: () -> Unit,
+    val onApps: () -> Unit,
+    val onDeviceName: (String) -> Unit,
 )
 
 @Composable internal fun SettingsScreen(
     theme: String, anim: String, flags: Map<String, Boolean>,
-    hasVk: Boolean, hasDion: Boolean, busy: Boolean,
+    hasVk: Boolean, hasDion: Boolean, busy: Boolean, bypassCount: Int, deviceName: String,
     actions: SettingsActions, onDismiss: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
@@ -70,6 +72,20 @@ internal class SettingsActions(
                 Card(padded = false) {
                     Toggle("Подключаться при включении телефона", "VPN включится сам после перезагрузки", flags["bootConnect"] == true, dark) { actions.onFlag("bootConnect", it) }
                     LinkRow("Блокировать интернет без VPN", "Включается в настройках Android: «Постоянная VPN» и «Блокировать без VPN»", actions.onKillSwitch)
+                }
+
+                Section("Приложения")
+                Card(padded = false) {
+                    LinkRow("Приложения мимо VPN", if (bypassCount == 0) "Банки, Госуслуги и другие — напрямую" else "Выбрано: $bypassCount", actions.onApps)
+                }
+                Card {
+                    var name by remember(deviceName) { mutableStateOf(deviceName) }
+                    Text("Имя устройства", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("Так Dypster увидит это устройство в списке", fontSize = 12.sp, color = c.onSurfaceVariant)
+                    OutlinedTextField(name, { if (it.length <= 40) name = it }, singleLine = true, shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(), trailingIcon = {
+                            if (name != deviceName) TextButton(onClick = { actions.onDeviceName(name.trim()) }) { Text("OK") }
+                        })
                 }
 
                 Section("Защита и режим")

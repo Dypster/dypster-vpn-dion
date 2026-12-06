@@ -101,6 +101,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         var flags by remember { mutableStateOf(listOf("advanced", "secure", "lock", "bootConnect").associateWith { store.flag(it) }) }
         val advanced = flags["advanced"] == true
         val isLocked by locked.collectAsStateWithLifecycle()
+        var apps by remember { mutableStateOf(false) }
+        var bypass by remember { mutableStateOf(store.bypass()) }
+        var deviceName by remember { mutableStateOf(Hello.deviceName(store)) }
         LaunchedEffect(flags["secure"]) {
             if (flags["secure"] == true) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
             else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
@@ -210,6 +213,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         LaunchedEffect(link) { link?.let { importText(it); incoming.value = null } }
         LaunchedEffect(loadError) { loadError?.let { snackbar.showSnackbar(it) } }
         val current = profiles.firstOrNull { it.id == (if (busy) state.clientId else selected) } ?: profiles.firstOrNull()
+        // Dypster: отметка на сервере при открытии (объявление, срок, новая версия, свежие встречи)
+        LaunchedEffect(current?.id) { current?.let { p -> withContext(Dispatchers.IO) { Hello.ping(this@MainActivity, p) }; reload() } }
         val colors = dypsterColors(dark)
         SideEffect {
             WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -296,7 +301,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             delete?.let { p -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("Удалить ключ?") }, text = { Text("${p.name} будет удалён с этого устройства.") },
                 confirmButton = { TextButton(onClick = { if (state.clientId == p.id && busy) stop(); store.delete(p.id); reload(); delete = null }) { Text("Удалить") } },
                 dismissButton = { TextButton(onClick = { delete = null }) { Text("Отмена") } }) }
-            if (settings) SettingsScreen(theme, anim, flags, hasAccount, hasDion, busy, SettingsActions(
+            if (apps) AppsScreen(bypass, onSave = { bypass = it; store.setBypass(it) }, onDismiss = { apps = false })
+            if (settings) SettingsScreen(theme, anim, flags, hasAccount, hasDion, busy, bypass.size, deviceName, SettingsActions(
                 onTheme = { theme = it; store.setTheme(it) },
                 onAnim = { anim = it; store.setAnim(it) },
                 onFlag = { name, value ->
@@ -313,6 +319,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     scope.launch { try { withContext(Dispatchers.IO) { Mobile.clearDIONAuthorization() } } finally { dionClearing = false } }
                 },
                 onLicenses = { settings = false; about = true },
+                onApps = { apps = true },
+                onDeviceName = { deviceName = it; store.setText("deviceName", it); notify("Имя устройства сохранено") },
             ), onDismiss = { settings = false })
             availableUpdate?.takeIf { !dionLogin && !login }?.let { update ->
                 AlertDialog(onDismissRequest = { updateDownloadJob?.cancel(); availableUpdate = null },
