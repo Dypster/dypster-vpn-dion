@@ -74,8 +74,8 @@ import org.json.JSONObject
                 trailingIcon = { IconButton(onClick = { showPassword = !showPassword }) { Icon(if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Показать или скрыть пароль") } })
             if (token.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
                 Text(if (useDION) "Токен VK сохранён для обратного переключения. Сейчас используется DION." else "У клиента есть токен VK. Звонок будет подготовлен автоматически.", Modifier.padding(14.dp), fontSize = 12.sp)
-            } else OutlinedTextField(hashes, { if (it.length <= 6144) hashes = it }, label = { Text("Ссылка на звонок VK или хеш") },
-                supportingText = { Text(if (useDION) "Сохранены для режима VK. Для DION ссылка не нужна." else "Несколько звонков — по одному на строку. Если ссылки пока нет, добавьте её перед подключением.") }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
+            } else OutlinedTextField(hashes, { if (it.length <= 6144) hashes = it }, label = { Text(if (useDION) "Ссылки на встречи DION" else "Ссылка на звонок VK или хеш") },
+                supportingText = { Text(if (useDION) "По одной на строку: https://dion.vc/event/… Если встреча устарела — добавьте новую строку. Пусто — встреча создаётся аккаунтом DION." else "Несколько звонков — по одному на строку.") }, modifier = Modifier.fillMaxWidth(), maxLines = 6)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("DION call")
                 Switch(checked = useDION, onCheckedChange = { useDION = it })

@@ -110,7 +110,19 @@ func (s *Session) run() {
 		hashes = []string{hash}
 	}
 	if s.cfg.UseDION {
-		hashes = []string{proxy.DIONAutoLink}
+		// Dypster: свои встречи DION (гостем, без аккаунта); без ссылок — автосоздание аккаунтом.
+		var rooms []string
+		for _, h := range s.cfg.Hashes {
+			if strings.Contains(h, "dion") {
+				rooms = append(rooms, h)
+			}
+		}
+		if len(rooms) > 0 {
+			hashes = rooms
+			s.log(fmt.Sprintf("DION: встреч в списке — %d, вход гостем", len(rooms)))
+		} else {
+			hashes = []string{proxy.DIONAutoLink}
+		}
 	}
 	if len(hashes) == 0 {
 		s.fail(errors.New("У клиента нет звонка VK. Добавьте ссылку на звонок в настройках клиента"))
@@ -141,7 +153,7 @@ func (s *Session) run() {
 	s.peer = peer
 	if s.cfg.UseDION {
 		s.mu.Lock()
-		s.dion = proxy.NewDIONSession(s.ctx, proxy.DIONAutoLink, func() {
+		s.dion = proxy.NewDIONSession(s.ctx, strings.Join(hashes, "\n"), func() {
 			s.pool.invalidate()
 			s.PathChanged()
 		}, s.fail)

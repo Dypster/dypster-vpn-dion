@@ -65,8 +65,10 @@ class ConnectorVpnService : VpnService() {
             currentCoroutineContext().ensureActive()
             val store = ClientStore(this)
             val profile = store.profiles().firstOrNull { it.id == id } ?: error("Выберите клиента для подключения")
-            if (profile.usesDION) {
-                check(store.dion().isNotBlank()) { "Войдите в DION в настройках приложения" }
+            // Dypster: со своими ссылками на встречи DION аккаунт не нужен (вход гостем)
+            val dionRooms = org.json.JSONObject(profile.config).optJSONArray("hashes")?.let { arr -> (0 until arr.length()).any { arr.optString(it).contains("dion") } } ?: false
+            if (profile.usesDION && !dionRooms) check(store.dion().isNotBlank()) { "Добавьте ссылку на встречу DION в клиента или войдите в DION в настройках" }
+            if (profile.usesDION && store.dion().isNotBlank()) {
                 Mobile.setDIONAuthorization(store.dion(), object : AuthorizationStore {
                     override fun saveDION(record: String?): Boolean = record != null && store.renewDion(record)
                 })

@@ -8,7 +8,7 @@ android {
     compileSdk = 36
     defaultConfig {
         // Keep the installed Android preview's identity so signed releases update it.
-        applicationId = "com.prodject.vbridge.connector.preview"
+        applicationId = "com.dypster.vpn.dion"
         minSdk = 26
         targetSdk = 36
         versionCode = providers.gradleProperty("appBuild").orElse("1000000").get().toInt()

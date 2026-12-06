@@ -29,6 +29,7 @@ type dionRoom struct {
 // Workers share its guest identity and call. Credential refresh only reconnects
 // signaling; a deadline rotation creates a new identity and call.
 type DIONSession struct {
+	roomIndex int // Dypster: индекс текущей встречи в списке
 	ctx        context.Context
 	cancel     context.CancelFunc
 	connector  *dionConnector
@@ -179,11 +180,25 @@ func (s *DIONSession) createRoom(ctx context.Context) (*dionRoom, error) {
 	if s.link == DIONAutoLink {
 		return s.connector.createRoom(ctx)
 	}
-	canonical, err := NormalizeDIONLink(s.link)
-	if err != nil {
-		return nil, err
+	// Dypster: список встреч через "\n" — пробуем по очереди, начиная с последней удачной.
+	links := strings.Split(s.link, "\n")
+	var lastErr error
+	for i := 0; i < len(links); i++ {
+		idx := (s.roomIndex + i) % len(links)
+		canonical, err := NormalizeDIONLink(strings.TrimSpace(links[idx]))
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		room, err := s.connector.manualRoom(ctx, strings.TrimPrefix(canonical, "dion://"))
+		if err == nil {
+			s.roomIndex = idx
+			return room, nil
+		}
+		log.Printf("DION: встреча %d из %d недоступна: %v", idx+1, len(links), err)
+		lastErr = err
 	}
-	return s.connector.manualRoom(ctx, strings.TrimPrefix(canonical, "dion://"))
+	return nil, lastErr
 }
 
 func (s *DIONSession) initializeRoom(room *dionRoom) error {

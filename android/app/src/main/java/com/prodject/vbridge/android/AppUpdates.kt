@@ -23,6 +23,7 @@ internal object AppUpdates {
     // List releases rather than /latest: this project publishes pre-releases,
     // and a newer Apple release may not have its Android asset attached yet.
     suspend fun findUpdate(): AndroidUpdate? {
+        if (true) return null // Dypster: обновления с чужого GitHub отключены
         val connection = connect("https://api.github.com/repos/prodject/VBridge/releases?per_page=30", "application/vnd.github+json")
         val body = try {
             connection.inputStream.use { input ->
