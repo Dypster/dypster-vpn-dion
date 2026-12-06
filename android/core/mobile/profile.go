@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/amnezia-vpn/amneziawg-apple/pkg/proxy"
 )
 
 type profile struct {
@@ -95,6 +97,12 @@ func ImportProfile(raw string) (string, error) {
 		p.Token = fields["token"]
 		if fields["hashes"] != "" {
 			p.Hashes = strings.Split(fields["hashes"], "+")
+		}
+		if fields["dion"] == "1" { // Dypster: ключ для режима DION
+			p.UseDION = true
+		}
+		if w, e := strconv.Atoi(fields["workers"]); e == nil && w > 0 {
+			p.Workers = w
 		}
 		p.Name, _ = url.PathUnescape(name)
 	} else {
@@ -179,6 +187,20 @@ func (p *profile) validate() error {
 	}
 	seen := map[string]bool{}
 	for i, h := range p.Hashes {
+		// Dypster: ссылки на свои встречи DION (вход гостем)
+		if strings.HasPrefix(strings.ToLower(h), "dion://") || (strings.HasPrefix(h, "https://") && strings.Contains(strings.ToLower(h), "dion.vc/")) {
+			n, e := proxy.NormalizeDIONLink(h)
+			if e != nil {
+				return errors.New("Некорректная ссылка на встречу DION")
+			}
+			if seen[n] {
+				return errors.New("Встреча DION указана дважды")
+			}
+			seen[n] = true
+			p.Hashes[i] = n
+			p.UseDION = true
+			continue
+		}
 		if strings.HasPrefix(h, "https://") {
 			u, e := url.Parse(h)
 			if e != nil || (u.Host != "vk.ru" && u.Host != "vk.com" && u.Host != "m.vk.ru" && u.Host != "m.vk.com") || !strings.HasPrefix(u.Path, "/call/join/") {

@@ -1,0 +1,10 @@
+dist/
+*.log
+DL_TOKEN
+android/local.properties
+android/build/
+android/app/build/
+android/.gradle/
+android/app/libs/
+*.jks
+keystore.properties
