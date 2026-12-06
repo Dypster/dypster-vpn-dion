@@ -122,7 +122,7 @@ class MainActivity : ComponentActivity() {
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     if (manual) notify(e.message?.take(180) ?: "Не удалось проверить обновления")
-                    ConnectorState.log("Не удалось проверить обновления на GitHub")
+                    ConnectorState.log("Не удалось проверить обновления")
                 } finally { checkingUpdate = false }
             }
         }
@@ -134,7 +134,7 @@ class MainActivity : ComponentActivity() {
             val path = pendingInstallPath
             pendingInstallPath = null
             if (packageManager.canRequestPackageInstalls() && path != null) launchInstaller(path)
-            else notify("Разрешите VBridge устанавливать обновления и повторите попытку")
+            else notify("Разрешите Dypster VPN устанавливать обновления и повторите попытку")
         }
         LaunchedEffect(Unit) { checkUpdates(manual = false) }
         fun importText(value: String) {
@@ -184,33 +184,25 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(link) { link?.let { importText(it); incoming.value = null } }
         LaunchedEffect(loadError) { loadError?.let { snackbar.showSnackbar(it) } }
         val current = profiles.firstOrNull { it.id == (if (busy) state.clientId else selected) } ?: profiles.firstOrNull()
-        val colors = if (dark) darkColorScheme(primary = Color(0xFFBFA8FF), onPrimary = Color(0xFF352454),
-            background = Color(0xFF121118), surface = Color(0xFF1E1C27), surfaceContainer = Color(0xFF292532), onSurface = Color(0xFFEAE3F3),
-            secondaryContainer = Color(0xFF352C48), onSecondaryContainer = Color(0xFFE2D4FF))
-        else lightColorScheme(primary = Color(0xFF7950C8), onPrimary = Color.White, background = Color(0xFFF7F5FB),
-            surface = Color.White, surfaceContainer = Color(0xFFEFEAF7), onSurface = Color(0xFF241E30),
-            secondaryContainer = Color(0xFFE9DDFB), onSecondaryContainer = Color(0xFF4F3379))
+        val colors = dypsterColors(dark)
         SideEffect {
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 isAppearanceLightStatusBars = !dark
                 isAppearanceLightNavigationBars = !dark
             }
         }
-        MaterialTheme(colorScheme = colors, typography = Typography()) {
+        MaterialTheme(colorScheme = colors, typography = dypsterTypography()) {
             Scaffold(containerColor = colors.background, snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {
                 NavigationBar(containerColor = colors.surface, tonalElevation = 0.dp) {
-                    listOf("Подключение" to Icons.Rounded.PowerSettingsNew, "Клиенты" to Icons.Rounded.Dns, "Журнал" to Icons.AutoMirrored.Rounded.Notes)
+                    listOf("Главная" to Icons.Rounded.PowerSettingsNew, "Ключи" to Icons.Rounded.Key, "Журнал" to Icons.AutoMirrored.Rounded.Notes)
                         .forEachIndexed { index, item -> NavigationBarItem(selected = tab == index, onClick = { tab = index },
                             icon = { Icon(item.second, item.first) }, label = { Text(item.first, fontSize = 11.sp) }) }
                 }
             }) { padding ->
                 Column(Modifier.fillMaxSize().padding(padding)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Image(painterResource(R.drawable.vbridge_logo), null, Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)))
-                        Column(Modifier.padding(start = 11.dp).weight(1f)) {
-                            Text("VBridge", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
-                            Text("C O N N E C T O R", fontSize = 9.sp, color = colors.onSurfaceVariant)
-                        }
+                        Image(painterResource(R.drawable.ic_dypster_mark), null, Modifier.size(34.dp))
+                        Text("Dypster", fontFamily = Unbounded, fontSize = 20.sp, modifier = Modifier.padding(start = 10.dp).weight(1f))
                         IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.Tune, "Настройки") }
                     }
                     when (tab) {
@@ -218,16 +210,16 @@ class MainActivity : ComponentActivity() {
                             onClients = { if (profiles.isEmpty()) importing = true else tab = 1 }, onAdd = { importing = true })
                         1 -> ClientsScreen(profiles, selected, state, onSelect = { id -> store.select(id); reload() }, onAdd = { importing = true },
                             onEdit = { p -> if (state.clientId == p.id && busy) notify("Сначала отключите этого клиента") else { editId = p.id; editor = JSONObject(p.config) } }, onDelete = { delete = it },
-                            onExport = { p -> exported = p.config; export.launch("vbridge-client.json") })
+                            onExport = { p -> exported = p.config; export.launch("dypster-key.json") })
                         else -> LogsScreen(logs, onClear = ConnectorState::clearLogs, onExport = {
                             val snapshot = logs.toList()
                             scope.launch {
                                 try {
                                     val file = withContext(Dispatchers.IO) {
                                         val directory = File(cacheDir, "logs").apply { check(mkdirs() || isDirectory) }
-                                        File(directory, "vbridge-${BuildConfig.VERSION_NAME}-${System.currentTimeMillis()}-logs.txt").apply {
+                                        File(directory, "dypster-vpn-${BuildConfig.VERSION_NAME}-${System.currentTimeMillis()}-logs.txt").apply {
                                             writeText(buildString {
-                                                appendLine("VBridge Android ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                                                appendLine("Dypster VPN ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
                                                 appendLine("Android ${Build.VERSION.RELEASE}, SDK ${Build.VERSION.SDK_INT}; ${Build.MANUFACTURER} ${Build.MODEL}")
                                                 appendLine("Timezone: ${java.util.TimeZone.getDefault().id}")
                                                 snapshot.forEach { appendLine("[${SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.ROOT).format(Date(it.time))}] ${it.message}") }
@@ -236,8 +228,8 @@ class MainActivity : ComponentActivity() {
                                     }
                                     val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.updates", file)
                                     val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri)
-                                        .apply { clipData = ClipData.newRawUri("VBridge logs", uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                                    startActivity(Intent.createChooser(share, "Экспорт журнала VBridge"))
+                                        .apply { clipData = ClipData.newRawUri("Dypster VPN logs", uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                    startActivity(Intent.createChooser(share, "Экспорт журнала Dypster VPN"))
                                 } catch (e: Exception) { if (e is CancellationException) throw e; notify("Не удалось экспортировать журнал") }
                             }
                         })
@@ -247,13 +239,13 @@ class MainActivity : ComponentActivity() {
             if (importing) ModalBottomSheet(onDismissRequest = { importing = false; raw = "" }, containerColor = colors.surface) {
                 val clipboard = getSystemService(android.content.ClipboardManager::class.java)
                 Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("Добавить клиента", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    Text("Отсканируйте QR-код или вставьте ссылку, которую вам прислал владелец сервера.", color = colors.onSurfaceVariant)
+                    Text("Добавить ключ", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text("Вставьте ссылку-ключ, которую прислал Dypster, или отсканируйте QR-код.", color = colors.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         ImportOption("QR-код", Icons.Rounded.QrCodeScanner, Modifier.weight(1f)) { qr.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(false).setPrompt("QR-код клиента SRTP / CSQTT")) }
                         ImportOption("Из файла", Icons.Rounded.UploadFile, Modifier.weight(1f)) { file.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }
                     }
-                    OutlinedTextField(value = raw, onValueChange = { if (it.length <= 65536) raw = it }, label = { Text("Ссылка SRTP / CSQTT или JSON") }, modifier = Modifier.fillMaxWidth(),
+                    OutlinedTextField(value = raw, onValueChange = { if (it.length <= 65536) raw = it }, label = { Text("Ссылка-ключ") }, modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp), minLines = 2, maxLines = 4)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(onClick = { raw = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()?.take(65536).orEmpty() }) { Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Вставить") }
@@ -265,11 +257,11 @@ class MainActivity : ComponentActivity() {
             }
             editor?.let { config -> ClientEditor(config, onDismiss = { editor = null }, onSave = { updated ->
                 scope.launch {
-                    try { val parsed = withContext(Dispatchers.Default) { Mobile.importProfile(updated.toString()) }; store.save(parsed, editId ?: java.util.UUID.randomUUID().toString()); reload(); editor = null; tab = 1; notify("Клиент сохранён") }
+                    try { val parsed = withContext(Dispatchers.Default) { Mobile.importProfile(updated.toString()) }; store.save(parsed, editId ?: java.util.UUID.randomUUID().toString()); reload(); editor = null; tab = 1; notify("Ключ сохранён") }
                     catch (e: Exception) { notify(e.message?.take(180) ?: "Проверьте данные клиента") }
                 }
             }) }
-            delete?.let { p -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("Удалить клиента?") }, text = { Text("${p.name} будет удалён с этого устройства.") },
+            delete?.let { p -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("Удалить ключ?") }, text = { Text("${p.name} будет удалён с этого устройства.") },
                 confirmButton = { TextButton(onClick = { if (state.clientId == p.id && busy) stop(); store.delete(p.id); reload(); delete = null }) { Text("Удалить") } },
                 dismissButton = { TextButton(onClick = { delete = null }) { Text("Отмена") } }) }
             if (settings) ModalBottomSheet(onDismissRequest = { settings = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface) {
@@ -308,13 +300,13 @@ class MainActivity : ComponentActivity() {
                     OutlinedButton(onClick = { settings = false; about = true }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.Info, null, Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("О приложении")
+                        Text("Лицензии")
                     }
                 }
             }
             availableUpdate?.takeIf { !dionLogin && !login }?.let { update ->
                 AlertDialog(onDismissRequest = { updateDownloadJob?.cancel(); availableUpdate = null },
-                    title = { Text("Доступна VBridge ${update.version}") },
+                    title = { Text("Доступна версия ${update.version}") },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(if (downloadingUpdate) "Скачивание обновления: $updateProgress%" else "Скачать новый APK с GitHub и обновить приложение?")

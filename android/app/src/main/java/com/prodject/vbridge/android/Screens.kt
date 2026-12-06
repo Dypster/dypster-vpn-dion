@@ -1,6 +1,20 @@
 package com.prodject.vbridge.android
 
 import androidx.compose.animation.core.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,70 +46,113 @@ import java.util.Date
 import java.util.Locale
 
 @Composable internal fun HomeScreen(state: VpnState, profile: ClientProfile?, onConnect: () -> Unit, onClients: () -> Unit, onAdd: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
+    val c = MaterialTheme.colorScheme
+    val dark = c.background.luminance() < 0.5f
     val connected = state.phase == ConnectionPhase.CONNECTED
     val connecting = state.phase == ConnectionPhase.CONNECTING
+    val failed = state.phase == ConnectionPhase.FAILED
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(connected) { while (connected) { now = System.currentTimeMillis(); delay(1000) } }
-    val scroll = rememberScrollState()
-    LaunchedEffect(connected) { scroll.scrollTo(0) }
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.verticalGradient(
-            if (connected) listOf(Color(0xFF49366C), Color(0xFF2C223F)) else listOf(Color(0xFF393055), Color(0xFF241C36))))
-            .padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) Color(0xFFC8B2FF) else Color(0xFFBFB2D4)))
-                Text(if (connected) "СОЕДИНЕНИЕ ЗАЩИЩЕНО" else if (connecting) "УСТАНАВЛИВАЕМ СВЯЗЬ" else "ГОТОВ К ПОДКЛЮЧЕНИЮ", fontSize = 10.sp, letterSpacing = 1.2.sp, color = Color(0xFFDCCFF0))
+    var speed by remember { mutableStateOf("0.0") }
+    LaunchedEffect(connected) {
+        var lastBytes = ConnectorState.state.value.down + ConnectorState.state.value.up
+        while (connected) {
+            delay(1000)
+            now = System.currentTimeMillis()
+            val cur = ConnectorState.state.value
+            val total = cur.down + cur.up
+            speed = "%.1f".format(Locale.ROOT, (total - lastBytes).coerceAtLeast(0) * 8 / 1_000_000.0)
+            lastBytes = total
+        }
+    }
+    val accentText = if (dark) Lime else c.primary
+    val inf = rememberInfiniteTransition(label = "home")
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(12.dp))
+        Text(when { connected -> "VPN ВКЛЮЧЁН"; connecting -> "ПОДОЖДИТЕ"; else -> "VPN ВЫКЛЮЧЕН" },
+            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, color = if (connected) accentText else c.onSurfaceVariant)
+        Text(when { connected -> "Вы под защитой"; connecting -> "Подключаемся…"; profile == null -> "Добавьте ключ"; else -> "Нажмите, чтобы\nподключить" },
+            fontFamily = Unbounded, fontSize = 28.sp, lineHeight = 34.sp, textAlign = TextAlign.Center, color = c.onBackground, modifier = Modifier.padding(top = 8.dp))
+        Text(if (connecting) "ищем рабочий путь" else " ", fontSize = 15.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val btn = 210.dp
+            if (connected) {
+                val glow by inf.animateFloat(0.25f, 0.5f, infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow")
+                Box(Modifier.size(btn * 1.6f).background(Brush.radialGradient(listOf(Lime.copy(alpha = glow), Color.Transparent)), CircleShape))
             }
-            Spacer(Modifier.height(16.dp))
-            val pulseScale = if (connecting) {
-                val pulse = rememberInfiniteTransition(label = "connection")
-                val size by pulse.animateFloat(0.94f, 1.04f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "pulse")
-                size
-            } else 1f
-            Box(Modifier.size(120.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(116.dp).scale(pulseScale).border(1.dp, Color(0xFF776B93), CircleShape))
-                Box(Modifier.size(100.dp).border(1.dp, Color(0xFF776B93), CircleShape))
-                FilledIconButton(onClick = onConnect, modifier = Modifier.size(84.dp), shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = if (connected) Color(0xFFC7AEFF) else Color(0xFFE4D5FF), contentColor = Color(0xFF432C70))) {
-                    if (connecting) CircularProgressIndicator(color = Color(0xFF432C70), modifier = Modifier.size(42.dp), strokeWidth = 3.dp)
-                    else Icon(Icons.Rounded.PowerSettingsNew, if (connected) "Отключить VPN" else if (profile == null) "Добавить клиента" else "Подключить VPN", Modifier.size(48.dp))
+            if (connecting) {
+                repeat(3) { i ->
+                    val p by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearOutSlowInEasing), initialStartOffset = StartOffset(i * 600)), label = "ring$i")
+                    Box(Modifier.size(btn).graphicsLayer { val s = 0.72f + 0.83f * p; scaleX = s; scaleY = s; alpha = 0.75f * (1f - p) }.border(2.dp, Lime, CircleShape))
+                }
+                val rot by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "orbit")
+                Canvas(Modifier.size(btn + 28.dp).graphicsLayer { rotationZ = rot }) {
+                    drawArc(Lime, -90f, 110f, false, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+                    drawArc(Lime.copy(alpha = 0.35f), 20f, 70f, false, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Text(if (connected) "Подключено" else if (connecting) "Подключаемся…" else "Подключиться", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-            Text(if (connecting) "Нажмите, чтобы отменить" else if (connected) duration(now - state.since) else "SRTP / CSQTT · защищённый туннель", color = Color(0xFFC6B6DD), fontSize = 12.sp, modifier = Modifier.padding(top = 7.dp))
-        }
-        if (state.phase == ConnectionPhase.FAILED) Card(colors = CardDefaults.cardColors(containerColor = colors.errorContainer), shape = RoundedCornerShape(20.dp)) {
-            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Rounded.Info, null, tint = colors.onErrorContainer)
-                Column { Text("Не удалось подключиться", fontWeight = FontWeight.SemiBold, color = colors.onErrorContainer); Text(state.message, fontSize = 13.sp, color = colors.onErrorContainer, modifier = Modifier.padding(top = 4.dp)) }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Активный клиент", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            TextButton(onClick = onClients) { Text(if (profile == null) "Добавить" else "Выбрать", fontSize = 12.sp) }
-        }
-        Surface(onClick = onClients, shape = RoundedCornerShape(22.dp), color = colors.surface) {
-            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(colors.secondaryContainer), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Dns, null, tint = colors.onSecondaryContainer) }
-                Column(Modifier.weight(1f)) {
-                    Text(profile?.name ?: "Добавьте первого клиента", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(profile?.endpoint ?: "По ссылке, QR-коду или из файла", fontSize = 12.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+            val float by inf.animateFloat(0f, -4f, infiniteRepeatable(tween(2000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "float")
+            val sparkScale by inf.animateFloat(1f, 1.12f, infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "spark")
+            val idleBg = if (dark) Color(0xFF26281F) else Color(0xFFE7E9DE)
+            val bg by animateColorAsState(if (connected) Lime else idleBg, tween(500), label = "bg")
+            val fg = when { connected -> Graphite; connecting -> accentText; else -> c.onBackground }
+            Surface(onClick = { if (profile == null) onAdd() else onConnect() }, shape = CircleShape, color = bg, contentColor = fg,
+                modifier = Modifier.size(btn).graphicsLayer { translationY = if (!connected && !connecting) float.dp.toPx() else 0f }
+                    .semantics { contentDescription = when { connected -> "Отключить VPN"; connecting -> "Отменить подключение"; profile == null -> "Добавить ключ"; else -> "Включить VPN" } }) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Icon(painterResource(R.drawable.ic_spark), null, Modifier.size(64.dp).graphicsLayer {
+                        val s = if (connected) sparkScale else 1f; scaleX = s; scaleY = s; rotationZ = if (connected) (sparkScale - 1f) * 375f else 0f })
+                    Text(when { connected -> "ОТКЛЮЧИТЬ"; connecting -> "ОТМЕНА"; profile == null -> "ДОБАВИТЬ"; else -> "ВКЛЮЧИТЬ" },
+                        fontFamily = Unbounded, fontSize = 15.sp, letterSpacing = 1.sp, modifier = Modifier.padding(top = 10.dp))
                 }
-                Icon(Icons.Rounded.ChevronRight, null, tint = colors.onSurfaceVariant)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatCard("Загружено", if (connected) bytes(state.down) else "—", Icons.Rounded.SouthWest, Modifier.weight(1f))
-            StatCard("Отправлено", if (connected) bytes(state.up) else "—", Icons.Rounded.NorthEast, Modifier.weight(1f))
+
+        if (failed) Surface(shape = RoundedCornerShape(18.dp), color = c.surface, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Подключение временно недоступно", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text("Ожидайте, скоро починим.", fontSize = 14.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            }
         }
-        if (connected) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            Icon(Icons.Rounded.Hub, null, Modifier.size(14.dp), tint = colors.primary)
-            Text("  ${state.workers} из ${state.target} потоков активны", fontSize = 12.sp, color = colors.onSurfaceVariant)
-        } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Lock, null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
-            Text("  Клиенты хранятся только на вашем устройстве", fontSize = 11.sp, color = colors.onSurfaceVariant)
+        AnimatedContent(connected, transitionSpec = { (fadeIn(tween(400)) + slideInVertically { it / 4 }) togetherWith fadeOut(tween(200)) }, label = "bottom") { on ->
+            if (on) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    InfoTile("Время подключения", duration(now - state.since), null, Modifier.weight(1f))
+                    InfoTile("Скорость", speed, "Мбит/с", Modifier.weight(1f))
+                }
+                Surface(shape = RoundedCornerShape(18.dp), color = c.surface, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Выход в интернет", fontSize = 12.sp, color = c.onSurfaceVariant)
+                            Text("Германия · через Dypster", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                        }
+                        Text("защищено", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentText,
+                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(accentText.copy(alpha = 0.13f)).padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
+                }
+            } else Surface(onClick = { if (profile == null) onAdd() else onClients() }, shape = RoundedCornerShape(18.dp), color = c.surface, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Ключ", fontSize = 12.sp, color = c.onSurfaceVariant)
+                        Text(profile?.name ?: "Нет ключа — нажмите, чтобы добавить", fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = c.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun InfoTile(label: String, value: String, unit: String?, modifier: Modifier) {
+    val c = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(18.dp), color = c.surface, modifier = modifier) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Text(label, fontSize = 12.sp, color = c.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 6.dp)) {
+                Text(value, fontFamily = Unbounded, fontSize = 20.sp)
+                if (unit != null) Text(" $unit", fontSize = 12.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(bottom = 3.dp))
+            }
         }
     }
 }

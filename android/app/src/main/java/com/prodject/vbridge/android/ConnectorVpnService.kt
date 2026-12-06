@@ -35,7 +35,7 @@ class ConnectorVpnService : VpnService() {
     private var connection: Job? = null
     private val notifications get() = getSystemService(NotificationManager::class.java)
 
-    private val notificationLogo by lazy { Bitmap.createScaledBitmap(BitmapFactory.decodeResource(resources, R.drawable.vbridge_logo), 128, 128, true) }
+    private val notificationLogo by lazy { Bitmap.createScaledBitmap(BitmapFactory.decodeResource(resources, R.drawable.dypster_logo), 128, 128, true) }
 
     override fun onCreate() {
         super.onCreate()
@@ -94,7 +94,7 @@ class ConnectorVpnService : VpnService() {
             currentCoroutineContext().ensureActive()
             val settings = JSONObject(provision)
             val address = settings.getString("address").split('/')
-            val builder = Builder().setSession("VBridge · ${profile.name}").setMtu(settings.optInt("mtu", 1400))
+            val builder = Builder().setSession("Dypster VPN · ${profile.name}").setMtu(settings.optInt("mtu", 1400))
                 .addAddress(address[0], address.getOrNull(1)?.toIntOrNull() ?: 32)
                 .addRoute("0.0.0.0", 0)
                 // Capture IPv6 too: an IPv4-only server must not leak it outside VPN.
@@ -185,9 +185,9 @@ class ConnectorVpnService : VpnService() {
         val details = listOfNotNull(message, traffic).joinToString("\n")
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
             .setLargeIcon(notificationLogo).setColor(Color.rgb(121, 80, 200))
-            .setContentTitle(if (started == null) "VBridge · Подключение VPN" else "VBridge · VPN подключён")
+            .setContentTitle(if (started == null) "Dypster VPN · подключение" else "Dypster VPN · VPN подключён")
             .setContentText(message).setStyle(NotificationCompat.BigTextStyle().bigText(details))
-            .setSubText(traffic ?: "VBridge").setContentIntent(open).setOngoing(true)
+            .setSubText(traffic ?: "Dypster VPN").setContentIntent(open).setOngoing(true)
             .setWhen(started ?: 0).setShowWhen(started != null).setUsesChronometer(started != null)
             .setOnlyAlertOnce(true).setSilent(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
