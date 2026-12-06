@@ -45,7 +45,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@Composable internal fun HomeScreen(state: VpnState, profile: ClientProfile?, onConnect: () -> Unit, onClients: () -> Unit, onAdd: () -> Unit) {
+@Composable internal fun HomeScreen(state: VpnState, profile: ClientProfile?, anim: String, onConnect: () -> Unit, onClients: () -> Unit, onAdd: () -> Unit) {
+    val bright = anim == "bright"
+    val still = anim == "none"
     val c = MaterialTheme.colorScheme
     val dark = c.background.luminance() < 0.5f
     val connected = state.phase == ConnectionPhase.CONNECTED
@@ -76,11 +78,11 @@ import java.util.Locale
 
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val btn = 210.dp
-            if (connected) {
+            if (connected && !still) {
                 val glow by inf.animateFloat(0.25f, 0.5f, infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow")
                 Box(Modifier.size(btn * 1.6f).background(Brush.radialGradient(listOf(Lime.copy(alpha = glow), Color.Transparent)), CircleShape))
             }
-            if (connecting) {
+            if (connecting && bright) {
                 repeat(3) { i ->
                     val p by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearOutSlowInEasing), initialStartOffset = StartOffset(i * 600)), label = "ring$i")
                     Box(Modifier.size(btn).graphicsLayer { val s = 0.72f + 0.83f * p; scaleX = s; scaleY = s; alpha = 0.75f * (1f - p) }.border(2.dp, Lime, CircleShape))
@@ -97,11 +99,11 @@ import java.util.Locale
             val bg by animateColorAsState(if (connected) Lime else idleBg, tween(500), label = "bg")
             val fg = when { connected -> Graphite; connecting -> accentText; else -> c.onBackground }
             Surface(onClick = { if (profile == null) onAdd() else onConnect() }, shape = CircleShape, color = bg, contentColor = fg,
-                modifier = Modifier.size(btn).graphicsLayer { translationY = if (!connected && !connecting) float.dp.toPx() else 0f }
+                modifier = Modifier.size(btn).graphicsLayer { translationY = if (bright && !connected && !connecting) float.dp.toPx() else 0f }
                     .semantics { contentDescription = when { connected -> "Отключить VPN"; connecting -> "Отменить подключение"; profile == null -> "Добавить ключ"; else -> "Включить VPN" } }) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Icon(painterResource(R.drawable.ic_spark), null, Modifier.size(64.dp).graphicsLayer {
-                        val s = if (connected) sparkScale else 1f; scaleX = s; scaleY = s; rotationZ = if (connected) (sparkScale - 1f) * 375f else 0f })
+                        val s = if (connected && !still) sparkScale else 1f; scaleX = s; scaleY = s; rotationZ = if (connected && bright) (sparkScale - 1f) * 375f else 0f })
                     Text(when { connected -> "ОТКЛЮЧИТЬ"; connecting -> "ОТМЕНА"; profile == null -> "ДОБАВИТЬ"; else -> "ВКЛЮЧИТЬ" },
                         fontFamily = Unbounded, fontSize = 15.sp, letterSpacing = 1.sp, modifier = Modifier.padding(top = 10.dp))
                 }
@@ -172,48 +174,69 @@ import java.util.Locale
         }
     }
 }
-@Composable internal fun ClientsScreen(profiles: List<ClientProfile>, selected: String, state: VpnState, onSelect: (String) -> Unit, onAdd: () -> Unit,
-    onEdit: (ClientProfile) -> Unit, onDelete: (ClientProfile) -> Unit, onExport: (ClientProfile) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text("Клиенты", fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.7).sp); Text("Сохранённые конфигурации SRTP / CSQTT", fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 5.dp)) }
-            FilledIconButton(onClick = onAdd) { Icon(Icons.Rounded.Add, "Добавить клиента") }
-        }
-        if (profiles.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(Modifier.size(92.dp).clip(RoundedCornerShape(28.dp)).background(colors.secondaryContainer), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.QrCode2, null, Modifier.size(44.dp), tint = colors.primary) }
-                Text("Клиенты не добавлены", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
-                Text("Импортируйте конфигурацию клиента\nпо ссылке, QR-коду или из файла.", color = colors.onSurfaceVariant, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Button(onClick = onAdd) { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Text(" Добавить клиента") }
+@Composable internal fun ClientsScreen(profiles: List<ClientProfile>, selected: String, state: VpnState, advanced: Boolean,
+    onSelect: (String) -> Unit, onPaste: () -> Unit, onQr: () -> Unit, onFile: () -> Unit,
+    onEdit: (ClientProfile) -> Unit, onDelete: (ClientProfile) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val dark = c.background.luminance() < 0.5f
+    val accent = if (dark) Lime else c.primary
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item { Text("Ключи", fontFamily = Unbounded, fontSize = 22.sp, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)) }
+        if (profiles.isEmpty()) item {
+            Surface(shape = RoundedCornerShape(20.dp), color = c.surface, modifier = Modifier.fillMaxWidth()) {
+                Text("Ключей пока нет. Нажмите на ссылку-ключ из VK — приложение откроется и добавит его само. Или воспользуйтесь кнопками ниже.",
+                    fontSize = 14.sp, lineHeight = 20.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(16.dp))
             }
-        } else LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(profiles, key = { it.id }) { p ->
-                var menu by remember { mutableStateOf(false) }
-                val active = p.id == state.clientId && state.phase == ConnectionPhase.CONNECTED
-                Surface(onClick = { onSelect(p.id) }, shape = RoundedCornerShape(22.dp), color = colors.surface,
-                    border = if (p.id == selected) BorderStroke(1.5.dp, colors.primary.copy(alpha = 0.6f)) else null) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(colors.secondaryContainer), contentAlignment = Alignment.Center) { Icon(if (active) Icons.Rounded.VerifiedUser else Icons.Rounded.Dns, null, tint = colors.primary) }
-                        Column(Modifier.weight(1f)) {
-                            Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(p.endpoint, fontSize = 11.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (active) "Подключён · ${p.mode}" else "${p.mode} · ${p.workers} потоков", fontSize = 10.sp, color = colors.primary, modifier = Modifier.padding(top = 5.dp))
-                        }
-                        Box {
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Действия с клиентом ${p.name}") }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(text = { Text("Изменить") }, onClick = { menu = false; onEdit(p) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) })
-                                DropdownMenuItem(text = { Text("Экспорт JSON") }, onClick = { menu = false; onExport(p) }, leadingIcon = { Icon(Icons.Rounded.IosShare, null) })
-                                DropdownMenuItem(text = { Text("Удалить") }, onClick = { menu = false; onDelete(p) }, leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) })
-                            }
+        }
+        items(profiles, key = { it.id }) { p ->
+            var menu by remember { mutableStateOf(false) }
+            val isSel = p.id == selected
+            val active = p.id == state.clientId && state.phase == ConnectionPhase.CONNECTED
+            Surface(onClick = { onSelect(p.id) }, shape = RoundedCornerShape(20.dp), color = c.surface,
+                border = if (isSel) BorderStroke(2.dp, accent) else null) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(if (isSel) Lime else c.surfaceContainer), contentAlignment = Alignment.Center) {
+                        Icon(if (isSel) Icons.Rounded.Check else Icons.Rounded.Key, null, tint = if (isSel) Graphite else c.onSurfaceVariant)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(when { active -> "подключён"; isSel -> "основной"; else -> "нажмите, чтобы выбрать" }, fontSize = 13.sp,
+                            color = if (active) accent else c.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Действия с ключом ${p.name}", tint = c.onSurfaceVariant) }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            if (advanced) DropdownMenuItem(text = { Text("Изменить") }, onClick = { menu = false; onEdit(p) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) })
+                            DropdownMenuItem(text = { Text("Удалить") }, onClick = { menu = false; onDelete(p) }, leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) })
                         }
                     }
                 }
             }
         }
+        item { Text("ДОБАВИТЬ КЛЮЧ", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp)) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                KeyAction("Вставить", Icons.Rounded.ContentPaste, accent, Modifier.weight(1f), onPaste)
+                KeyAction("QR-код", Icons.Rounded.QrCodeScanner, accent, Modifier.weight(1f), onQr)
+                KeyAction("Из файла", Icons.Rounded.UploadFile, accent, Modifier.weight(1f), onFile)
+            }
+        }
+        item {
+            Text("Ключ присылает Dypster в VK. Достаточно нажать на ссылку — приложение откроется и добавит ключ само.",
+                fontSize = 13.sp, lineHeight = 19.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+        }
     }
 }
+
+@Composable private fun KeyAction(label: String, icon: ImageVector, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, modifier = modifier) {
+        Column(Modifier.padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(icon, null, Modifier.size(26.dp), tint = tint)
+            Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
 @Composable internal fun LogsScreen(logs: List<LogEntry>, onClear: () -> Unit, onExport: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val uriHandler = LocalUriHandler.current

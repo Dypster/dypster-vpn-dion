@@ -48,7 +48,8 @@ class ConnectorVpnService : VpnService() {
             scope.launch { commands.withLock { finish(request, startId) } }
             return START_NOT_STICKY
         }
-        val id = intent.getStringExtra(CLIENT_ID)
+        // Dypster: запуск системой (Постоянная VPN / kill switch) — подключаем выбранный ключ
+        val id = intent.getStringExtra(CLIENT_ID) ?: if (intent.action == SERVICE_INTERFACE) ClientStore(this).selectedId() else null
         if (intent.action == RECONNECT) ConnectorState.log("Переподключение VPN")
         foreground("Подготовка подключения", id)
         connection = scope.launch { commands.withLock { connect(id, request, startId) } }

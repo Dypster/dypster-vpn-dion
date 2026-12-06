@@ -63,8 +63,26 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val incoming = MutableStateFlow<String?>(null)
+    // Dypster: блокировка входа (PIN/отпечаток) и запрет скриншотов
+    private val locked = MutableStateFlow(false)
+    private var needUnlock = true
+    override fun onStart() {
+        super.onStart()
+        if (needUnlock && ClientStore(this).flag("lock")) { locked.value = true; authenticate() }
+        needUnlock = false
+    }
+    override fun onStop() { super.onStop(); if (!isChangingConfigurations) needUnlock = true }
+    internal fun authenticate() {
+        val prompt = androidx.biometric.BiometricPrompt(this, mainExecutor, object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) { locked.value = false }
+        })
+        prompt.authenticate(androidx.biometric.BiometricPrompt.PromptInfo.Builder().setTitle("Dypster VPN").setSubtitle("Подтвердите вход")
+            .setAllowedAuthenticators(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK or androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL).build())
+    }
+    internal fun canLock(): Boolean = androidx.biometric.BiometricManager.from(this).canAuthenticate(
+        androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK or androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -79,6 +97,14 @@ class MainActivity : ComponentActivity() {
         var profiles by remember { mutableStateOf<List<ClientProfile>>(emptyList()) }
         var selected by remember { mutableStateOf("") }
         var theme by remember { mutableStateOf(store.theme()) }
+        var anim by remember { mutableStateOf(store.anim()) }
+        var flags by remember { mutableStateOf(listOf("advanced", "secure", "lock", "bootConnect").associateWith { store.flag(it) }) }
+        val advanced = flags["advanced"] == true
+        val isLocked by locked.collectAsStateWithLifecycle()
+        LaunchedEffect(flags["secure"]) {
+            if (flags["secure"] == true) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
         var loadError by remember { mutableStateOf<String?>(null) }
         fun reload() { runCatching { profiles = store.profiles(); selected = store.selectedId() }.onFailure { loadError = "Не удалось открыть хранилище клиентов" } }
         LaunchedEffect(Unit) { reload() }
@@ -194,7 +220,7 @@ class MainActivity : ComponentActivity() {
         MaterialTheme(colorScheme = colors, typography = dypsterTypography()) {
             Scaffold(containerColor = colors.background, snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {
                 NavigationBar(containerColor = colors.surface, tonalElevation = 0.dp) {
-                    listOf("Главная" to Icons.Rounded.PowerSettingsNew, "Ключи" to Icons.Rounded.Key, "Журнал" to Icons.AutoMirrored.Rounded.Notes)
+                    (listOf("Главная" to Icons.Rounded.PowerSettingsNew, "Ключи" to Icons.Rounded.Key) + if (advanced) listOf("Журнал" to Icons.AutoMirrored.Rounded.Notes) else emptyList())
                         .forEachIndexed { index, item -> NavigationBarItem(selected = tab == index, onClick = { tab = index },
                             icon = { Icon(item.second, item.first) }, label = { Text(item.first, fontSize = 11.sp) }) }
                 }
@@ -205,12 +231,18 @@ class MainActivity : ComponentActivity() {
                         Text("Dypster", fontFamily = Unbounded, fontSize = 20.sp, modifier = Modifier.padding(start = 10.dp).weight(1f))
                         IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.Tune, "Настройки") }
                     }
+                    if (tab == 2 && !advanced) tab = 0
                     when (tab) {
-                        0 -> HomeScreen(state, current, onConnect = { if (busy) stop() else current?.let { connect(it.id) } ?: run { importing = true } },
+                        0 -> HomeScreen(state, current, anim, onConnect = { if (busy) stop() else current?.let { connect(it.id) } ?: run { importing = true } },
                             onClients = { if (profiles.isEmpty()) importing = true else tab = 1 }, onAdd = { importing = true })
-                        1 -> ClientsScreen(profiles, selected, state, onSelect = { id -> store.select(id); reload() }, onAdd = { importing = true },
-                            onEdit = { p -> if (state.clientId == p.id && busy) notify("Сначала отключите этого клиента") else { editId = p.id; editor = JSONObject(p.config) } }, onDelete = { delete = it },
-                            onExport = { p -> exported = p.config; export.launch("dypster-key.json") })
+                        1 -> ClientsScreen(profiles, selected, state, advanced, onSelect = { id -> store.select(id); reload() },
+                            onPaste = {
+                                val clip = getSystemService(android.content.ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()?.take(65536).orEmpty()
+                                if (clip.isBlank()) notify("Сначала скопируйте ссылку-ключ") else importText(clip)
+                            },
+                            onQr = { qr.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(false).setPrompt("Наведите на QR-код ключа")) },
+                            onFile = { file.launch(arrayOf("application/json", "text/*", "application/octet-stream")) },
+                            onEdit = { p -> if (state.clientId == p.id && busy) notify("Сначала отключите этот ключ") else { editId = p.id; editor = JSONObject(p.config) } }, onDelete = { delete = it })
                         else -> LogsScreen(logs, onClear = ConnectorState::clearLogs, onExport = {
                             val snapshot = logs.toList()
                             scope.launch {
@@ -264,46 +296,24 @@ class MainActivity : ComponentActivity() {
             delete?.let { p -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("Удалить ключ?") }, text = { Text("${p.name} будет удалён с этого устройства.") },
                 confirmButton = { TextButton(onClick = { if (state.clientId == p.id && busy) stop(); store.delete(p.id); reload(); delete = null }) { Text("Удалить") } },
                 dismissButton = { TextButton(onClick = { delete = null }) { Text("Отмена") } }) }
-            if (settings) ModalBottomSheet(onDismissRequest = { settings = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface) {
-                Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 36.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Text("Настройки", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    Text("Оформление", fontWeight = FontWeight.Medium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("system" to "Авто", "light" to "Светлое", "dark" to "Тёмное").forEach { (value, label) ->
-                            FilterChip(selected = theme == value, onClick = { theme = value; store.setTheme(value) }, label = { Text(label) })
-                        }
-                    }
-                    HorizontalDivider()
-                    OutlinedButton(onClick = { checkUpdates(manual = true) }, enabled = !checkingUpdate && !downloadingUpdate,
-                        modifier = Modifier.fillMaxWidth()) {
-                        Text(if (checkingUpdate) "Проверяем обновления…" else "Проверить обновления")
-                    }
-                    HorizontalDivider()
-                    Text("Аккаунт VK", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    Text(if (hasAccount) "Аккаунт сохранён на этом устройстве." else "Вход нужен, если владелец звонка запретил анонимные подключения.", color = colors.onSurfaceVariant)
-                    if (hasAccount) OutlinedButton(onClick = { store.setCookie(""); CookieManager.getInstance().removeAllCookies(null); hasAccount = false }) { Text("Выйти из VK") }
-                    else Button(onClick = { settings = false; login = true }) { Text("Войти в VK") }
-                    HorizontalDivider()
-                    Text("DION Authorization", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    Text(if (hasDion) "Аккаунт DION сохранён на этом устройстве." else "Войдите для создания звонков. VPN присоединяется отдельным гостем.", color = colors.onSurfaceVariant)
-                    if (hasDion) OutlinedButton(onClick = {
-                        if (busy && profiles.firstOrNull { it.id == state.clientId }?.usesDION == true) stop()
-                        store.setDion(""); clearDionCookies(); hasDion = false; dionClearing = true
-                        scope.launch {
-                            try { withContext(Dispatchers.IO) { Mobile.clearDIONAuthorization() } }
-                            finally { dionClearing = false }
-                        }
-                    }) { Text("Выйти из DION") }
-                    else Button(onClick = { settings = false; dionLogin = true }, enabled = !busy && !dionClearing) { Text("Войти в DION") }
-                    if (busy && !hasDion) Text("Отключите VPN перед авторизацией DION", fontSize = 12.sp)
-                    HorizontalDivider()
-                    OutlinedButton(onClick = { settings = false; about = true }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.Info, null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Лицензии")
-                    }
-                }
-            }
+            if (settings) SettingsScreen(theme, anim, flags, hasAccount, hasDion, busy, SettingsActions(
+                onTheme = { theme = it; store.setTheme(it) },
+                onAnim = { anim = it; store.setAnim(it) },
+                onFlag = { name, value ->
+                    if (name == "lock" && value && !canLock()) notify("Сначала включите блокировку экрана в настройках телефона")
+                    else { store.setFlag(name, value); flags = flags + (name to value) }
+                },
+                onKillSwitch = { runCatching { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }; notify("Выберите Dypster VPN → «Постоянная VPN» и «Блокировать без VPN»") },
+                onVkLogin = { settings = false; login = true },
+                onVkLogout = { store.setCookie(""); CookieManager.getInstance().removeAllCookies(null); hasAccount = false },
+                onDionLogin = { settings = false; dionLogin = true },
+                onDionLogout = {
+                    if (busy && profiles.firstOrNull { it.id == state.clientId }?.usesDION == true) stop()
+                    store.setDion(""); clearDionCookies(); hasDion = false; dionClearing = true
+                    scope.launch { try { withContext(Dispatchers.IO) { Mobile.clearDIONAuthorization() } } finally { dionClearing = false } }
+                },
+                onLicenses = { settings = false; about = true },
+            ), onDismiss = { settings = false })
             availableUpdate?.takeIf { !dionLogin && !login }?.let { update ->
                 AlertDialog(onDismissRequest = { updateDownloadJob?.cancel(); availableUpdate = null },
                     title = { Text("Доступна версия ${update.version}") },
@@ -344,6 +354,13 @@ class MainActivity : ComponentActivity() {
                 store.setDion(record); hasDion = true; dionLogin = false; notify("Аккаунт DION сохранён")
             })
             if (login) VkLogin(onDismiss = { login = false }, onComplete = { cookie -> store.setCookie(cookie); hasAccount = true; login = false; notify("Аккаунт VK сохранён") })
+            if (isLocked) Box(Modifier.fillMaxSize().background(colors.background).clickable(enabled = true, onClick = {}), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Image(painterResource(R.drawable.ic_dypster_mark), null, Modifier.size(80.dp))
+                    Text("Dypster VPN", fontFamily = Unbounded, fontSize = 22.sp, color = colors.onBackground)
+                    Button(onClick = { authenticate() }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Graphite)) { Text("Разблокировать") }
+                }
+            }
         }
     }
 }

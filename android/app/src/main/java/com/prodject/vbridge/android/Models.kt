@@ -84,6 +84,11 @@ internal class ClientStore(context: Context) {
     }.getOrDefault(false)
     fun theme(): String = preferences.getString("theme", "system") ?: "system"
     fun setTheme(value: String) { preferences.edit().putString("theme", value).apply() }
+    // Dypster: настройки внешнего вида и поведения
+    fun anim(): String = preferences.getString("anim", "bright") ?: "bright"
+    fun setAnim(value: String) { preferences.edit().putString("anim", value).apply() }
+    fun flag(name: String): Boolean = preferences.getBoolean(name, false)
+    fun setFlag(name: String, value: Boolean) { preferences.edit().putBoolean(name, value).apply() }
 }
 
 internal enum class ConnectionPhase { IDLE, CONNECTING, CONNECTED, FAILED }
