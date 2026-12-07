@@ -112,6 +112,17 @@ class ConnectorVpnService : VpnService() {
                 // remain outside its own tunnel, including sockets opened by Go.
                 .addDisallowedApplication(packageName)
                 .setBlocking(false)
+            // Dypster: российские адреса напрямую (Android 13+, список RIPE в assets/ru_cidr.txt)
+            if (Build.VERSION.SDK_INT >= 33 && ClientStore(this).flag("ruDirect")) runCatching {
+                var count = 0
+                assets.open("ru_cidr.txt").bufferedReader().useLines { lines ->
+                    lines.forEach { line ->
+                        val (ip, len) = line.trim().split('/').takeIf { it.size == 2 } ?: return@forEach
+                        runCatching { builder.excludeRoute(android.net.IpPrefix(java.net.InetAddress.getByName(ip), len.toInt())); count++ }
+                    }
+                }
+                ConnectorState.log("Российские адреса напрямую: $count диапазонов")
+            }.onFailure { ConnectorState.log("Не удалось применить российские адреса: ${it.message}") }
             // Dypster: выбранные приложения идут мимо VPN (банки, госуслуги и т.п.)
             ClientStore(this).bypass().forEach { pkg -> if (pkg != packageName) runCatching { builder.addDisallowedApplication(pkg) } }
             val dns = settings.optString("dns").split(',').map { it.trim() }.filter { it.isNotBlank() && !it.contains(':') }

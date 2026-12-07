@@ -98,7 +98,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         var selected by remember { mutableStateOf("") }
         var theme by remember { mutableStateOf(store.theme()) }
         var anim by remember { mutableStateOf(store.anim()) }
-        var flags by remember { mutableStateOf(listOf("advanced", "secure", "lock", "bootConnect", "autoMobile", "notifyReconnect").associateWith { store.flag(it) }) }
+        var flags by remember { mutableStateOf(listOf("advanced", "secure", "lock", "bootConnect", "autoMobile", "notifyReconnect", "ruDirect").associateWith { store.flag(it) }) }
         val advanced = flags["advanced"] == true
         val isLocked by locked.collectAsStateWithLifecycle()
         var apps by remember { mutableStateOf(false) }

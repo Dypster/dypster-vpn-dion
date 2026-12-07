@@ -80,6 +80,11 @@ internal class SettingsActions(
                 Section("Приложения")
                 Card(padded = false) {
                     LinkRow("Приложения мимо VPN", if (bypassCount == 0) "Банки, Госуслуги и другие — напрямую" else "Выбрано: $bypassCount", actions.onApps)
+                    if (android.os.Build.VERSION.SDK_INT >= 33)
+                        Toggle("Российские сайты напрямую", "Сайты и сервисы с российскими адресами идут без VPN — быстрее. Применится при следующем подключении",
+                            flags["ruDirect"] == true, dark) { actions.onFlag("ruDirect", it) }
+                    else Text("«Российские сайты напрямую» доступно на Android 13 и новее", fontSize = 12.sp, color = c.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
                 }
                 Card {
                     var name by remember(deviceName) { mutableStateOf(deviceName) }
