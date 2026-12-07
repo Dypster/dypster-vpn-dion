@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -72,6 +73,8 @@ import java.util.Locale
     val uri = LocalUriHandler.current
     val expires = (profile?.expires ?: 0L).takeIf { it > 0 } ?: (hello?.expires ?: 0L)
     val expiresText = if (expires > 0) SimpleDateFormat("dd.MM.yyyy", Locale("ru")).format(Date(expires * 1000)) else null
+    var checking by remember { mutableStateOf(false) }
+    if (checking && profile != null) CheckDialog(state, profile, accentText) { checking = false }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(12.dp))
         Text(when { connected -> "VPN ВКЛЮЧЁН"; connecting -> "ПОДОЖДИТЕ"; else -> "VPN ВЫКЛЮЧЕН" },
@@ -165,6 +168,39 @@ import java.util.Locale
                     Icon(Icons.Rounded.ChevronRight, null, tint = c.onSurfaceVariant)
                 }
             }
+        }
+        if (connected) TextButton(onClick = { checking = true }, modifier = Modifier.padding(top = 4.dp)) {
+            Icon(Icons.Rounded.NetworkCheck, null, Modifier.size(18.dp), tint = accentText)
+            Text("  Проверить связь", color = accentText, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable private fun CheckDialog(state: VpnState, profile: ClientProfile, accent: Color, onDismiss: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val uri = LocalUriHandler.current
+    var server by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) { server = withContext(kotlinx.coroutines.Dispatchers.IO) { Hello.ping(ctx, profile) != null } }
+    val tunnelOk = state.phase == ConnectionPhase.CONNECTED && state.workers > 0
+    AlertDialog(onDismissRequest = onDismiss, confirmButton = { TextButton(onClick = onDismiss) { Text("Готово") } },
+        title = { Text("Проверка связи", fontFamily = Unbounded, fontSize = 18.sp) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                CheckRow("Туннель", if (tunnelOk) "работает · ${state.workers} из ${state.target} потоков" else "нет рабочих потоков", tunnelOk, accent)
+                CheckRow("Сервер Dypster", when (server) { null -> "проверяем…"; true -> "отвечает"; else -> "напрямую не отвечает (нормально при белых списках)" }, server, accent)
+                Text("Скорость лучше всего проверить в браузере — он идёт через VPN:", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = { runCatching { uri.openUri("https://speed.cloudflare.com/") } },
+                    colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Graphite)) { Text("Тест скорости") }
+            }
+        })
+}
+
+@Composable private fun CheckRow(title: String, value: String, ok: Boolean?, accent: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(when (ok) { true -> accent; false -> Color(0xFFE06C5A); null -> Color.Gray }))
+        Column(Modifier.padding(start = 10.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(value, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

@@ -44,6 +44,9 @@ class ConnectorVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val request = generation.incrementAndGet()
         connection?.cancel()
+        // Dypster: помним ручное отключение, чтобы автоподключение на мобильном не включало VPN обратно
+        if (intent?.action == STOP) ClientStore(this).setFlag("manualStop", true)
+        if (intent?.action == CONNECT) ClientStore(this).setFlag("manualStop", false)
         if (intent?.action == STOP || intent == null) {
             scope.launch { commands.withLock { finish(request, startId) } }
             return START_NOT_STICKY
@@ -61,7 +64,12 @@ class ConnectorVpnService : VpnService() {
         var callback: ConnectivityManager.NetworkCallback? = null
         var pathJob: Job? = null
         val connectivity = getSystemService(ConnectivityManager::class.java)
-        fun publish(state: VpnState) { if (generation.get() == request) ConnectorState.state.value = state }
+        fun publish(state: VpnState) {
+            if (generation.get() != request) return
+            val changed = ConnectorState.state.value.phase != state.phase
+            ConnectorState.state.value = state
+            if (changed) refreshSurfaces()
+        }
         try {
             currentCoroutineContext().ensureActive()
             val store = ClientStore(this)
@@ -121,7 +129,7 @@ class ConnectorVpnService : VpnService() {
                 private fun changed() {
                     if (initial) { initial = false; return }
                     pathJob?.cancel()
-                    pathJob = scope.launch { delay(1000); if (generation.get() == request) { session.pathChanged(); ConnectorState.log("Обновляем соединение после смены сети") } }
+                    pathJob = scope.launch { delay(1000); if (generation.get() == request) { session.pathChanged(); notifyReconnect(); ConnectorState.log("Обновляем соединение после смены сети") } }
                 }
                 override fun onAvailable(network: Network) = changed()
                 override fun onLost(network: Network) = changed()
@@ -211,7 +219,19 @@ class ConnectorVpnService : VpnService() {
         onStartCommand(Intent(this, ConnectorVpnService::class.java).setAction(STOP), 0, 0)
         super.onRevoke()
     }
-    override fun onDestroy() { connection?.cancel(); scope.cancel(); super.onDestroy() }
+    override fun onDestroy() { connection?.cancel(); scope.cancel(); super.onDestroy(); refreshSurfaces() }
+    /** Dypster: обновить виджет и плитку. */
+    private fun refreshSurfaces() {
+        runCatching { DypsterWidget.updateAll(this) }
+        runCatching { android.service.quicksettings.TileService.requestListeningState(this, android.content.ComponentName(this, DypsterTile::class.java)) }
+    }
+    /** Dypster: уведомление о переподключении (если включено в настройках). */
+    private fun notifyReconnect() {
+        if (!ClientStore(this).flag("notifyReconnect")) return
+        val n = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Dypster VPN").setContentText("Сеть сменилась — VPN переподключился").setAutoCancel(true).build()
+        runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION + 2, n) }
+    }
     companion object {
         const val CONNECT = "com.prodject.vbridge.CONNECT"
         const val RECONNECT = "com.prodject.vbridge.RECONNECT"

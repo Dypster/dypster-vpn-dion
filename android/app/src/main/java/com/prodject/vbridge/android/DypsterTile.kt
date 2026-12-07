@@ -12,21 +12,17 @@ class DypsterTile : TileService() {
 
     override fun onClick() {
         val phase = ConnectorState.state.value.phase
-        if (phase == ConnectionPhase.CONNECTED || phase == ConnectionPhase.CONNECTING) {
-            startService(Intent(this, ConnectorVpnService::class.java).setAction(ConnectorVpnService.STOP))
-        } else {
-            val id = runCatching { ClientStore(this).selectedId() }.getOrDefault("")
-            if (id.isBlank() || VpnService.prepare(this) != null) {
-                // нет ключа или нет разрешения на VPN — открываем приложение
-                val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (android.os.Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(
-                    android.app.PendingIntent.getActivity(this, 0, open, android.app.PendingIntent.FLAG_IMMUTABLE))
-                else @Suppress("DEPRECATION") startActivityAndCollapse(open)
-                return
-            }
-            ContextCompat.startForegroundService(this, Intent(this, ConnectorVpnService::class.java)
-                .setAction(ConnectorVpnService.CONNECT).putExtra(ConnectorVpnService.CLIENT_ID, id))
+        val active = phase == ConnectionPhase.CONNECTED || phase == ConnectionPhase.CONNECTING
+        val id = runCatching { ClientStore(this).selectedId() }.getOrDefault("")
+        if (!active && (id.isBlank() || VpnService.prepare(this) != null)) {
+            // нет ключа или разрешения на VPN — открываем приложение
+            val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (android.os.Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(
+                android.app.PendingIntent.getActivity(this, 0, open, android.app.PendingIntent.FLAG_IMMUTABLE))
+            else @Suppress("DEPRECATION") startActivityAndCollapse(open)
+            return
         }
+        DypsterWidget.toggle(this)
         refresh()
     }
 

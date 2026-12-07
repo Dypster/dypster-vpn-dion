@@ -95,6 +95,12 @@ internal class ClientStore(context: Context) {
     fun bypass(): Set<String> = preferences.getStringSet("bypass", emptySet())?.toSet() ?: emptySet()
     fun setBypass(value: Set<String>) { preferences.edit().putStringSet("bypass", value).apply() }
     fun deviceId(): String = text("deviceId").ifBlank { UUID.randomUUID().toString().also { setText("deviceId", it) } }
+    /** Число потоков у ключа (ползунок в продвинутом режиме). */
+    @Synchronized fun updateWorkers(id: String, workers: Int) {
+        val vault = read()
+        val clients = profiles().map { if (it.id == id) ClientProfile(id, JSONObject(it.config).put("workers", workers.coerceIn(3, 30)).toString()) else it }
+        vault.put("clients", JSONArray().apply { clients.forEach { put(it.withId()) } }); write(vault)
+    }
     /** Обновить список встреч DION в ключе (из ответа сервера). */
     @Synchronized fun updateRooms(id: String, rooms: List<String>) {
         val p = profiles().firstOrNull { it.id == id } ?: return

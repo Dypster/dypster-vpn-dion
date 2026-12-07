@@ -40,11 +40,12 @@ internal class SettingsActions(
     val onLicenses: () -> Unit,
     val onApps: () -> Unit,
     val onDeviceName: (String) -> Unit,
+    val onWorkers: (Int) -> Unit,
 )
 
 @Composable internal fun SettingsScreen(
     theme: String, anim: String, flags: Map<String, Boolean>,
-    hasVk: Boolean, hasDion: Boolean, busy: Boolean, bypassCount: Int, deviceName: String,
+    hasVk: Boolean, hasDion: Boolean, busy: Boolean, bypassCount: Int, deviceName: String, workers: Int,
     actions: SettingsActions, onDismiss: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
@@ -71,6 +72,8 @@ internal class SettingsActions(
                 Section("Подключение")
                 Card(padded = false) {
                     Toggle("Подключаться при включении телефона", "VPN включится сам после перезагрузки", flags["bootConnect"] == true, dark) { actions.onFlag("bootConnect", it) }
+                    Toggle("Подключаться на мобильном интернете", "Когда выключается Wi-Fi. Если вы отключили VPN сами — не включит до следующего Wi-Fi", flags["autoMobile"] == true, dark) { actions.onFlag("autoMobile", it) }
+                    Toggle("Сообщать о переподключении", "Обычно всё происходит молча", flags["notifyReconnect"] == true, dark) { actions.onFlag("notifyReconnect", it) }
                     LinkRow("Блокировать интернет без VPN", "Включается в настройках Android: «Постоянная VPN» и «Блокировать без VPN»", actions.onKillSwitch)
                 }
 
@@ -97,6 +100,17 @@ internal class SettingsActions(
 
                 if (flags["advanced"] == true) {
                     Section("Продвинутое")
+                    Card {
+                        var w by remember(workers) { mutableFloatStateOf(workers.toFloat()) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Потоки", fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                            Text(w.toInt().toString(), fontFamily = Unbounded, fontSize = 18.sp, color = if (dark) Lime else c.primary)
+                        }
+                        Slider(w, { w = it }, valueRange = 3f..30f, steps = 26, onValueChangeFinished = { actions.onWorkers(w.toInt()) },
+                            colors = SliderDefaults.colors(thumbColor = Lime, activeTrackColor = Lime))
+                        Text("Больше потоков — быстрее, но выше шанс, что сервис их ограничит. Применится при следующем подключении.",
+                            fontSize = 12.sp, color = c.onSurfaceVariant)
+                    }
                     Card {
                         Text("Аккаунт VK", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         Text(if (hasVk) "Сохранён на этом устройстве" else "Нужен только для ключей через звонки VK",

@@ -98,7 +98,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         var selected by remember { mutableStateOf("") }
         var theme by remember { mutableStateOf(store.theme()) }
         var anim by remember { mutableStateOf(store.anim()) }
-        var flags by remember { mutableStateOf(listOf("advanced", "secure", "lock", "bootConnect").associateWith { store.flag(it) }) }
+        var flags by remember { mutableStateOf(listOf("advanced", "secure", "lock", "bootConnect", "autoMobile", "notifyReconnect").associateWith { store.flag(it) }) }
         val advanced = flags["advanced"] == true
         val isLocked by locked.collectAsStateWithLifecycle()
         var apps by remember { mutableStateOf(false) }
@@ -302,12 +302,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 confirmButton = { TextButton(onClick = { if (state.clientId == p.id && busy) stop(); store.delete(p.id); reload(); delete = null }) { Text("Удалить") } },
                 dismissButton = { TextButton(onClick = { delete = null }) { Text("Отмена") } }) }
             if (apps) AppsScreen(bypass, onSave = { bypass = it; store.setBypass(it) }, onDismiss = { apps = false })
-            if (settings) SettingsScreen(theme, anim, flags, hasAccount, hasDion, busy, bypass.size, deviceName, SettingsActions(
+            if (settings) SettingsScreen(theme, anim, flags, hasAccount, hasDion, busy, bypass.size, deviceName, current?.workers ?: 6, SettingsActions(
                 onTheme = { theme = it; store.setTheme(it) },
                 onAnim = { anim = it; store.setAnim(it) },
                 onFlag = { name, value ->
                     if (name == "lock" && value && !canLock()) notify("Сначала включите блокировку экрана в настройках телефона")
-                    else { store.setFlag(name, value); flags = flags + (name to value) }
+                    else {
+                        store.setFlag(name, value); flags = flags + (name to value)
+                        if (name == "autoMobile") NetJobs.apply(this@MainActivity, value)
+                    }
                 },
                 onKillSwitch = { runCatching { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }; notify("Выберите Dypster VPN → «Постоянная VPN» и «Блокировать без VPN»") },
                 onVkLogin = { settings = false; login = true },
@@ -321,6 +324,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 onLicenses = { settings = false; about = true },
                 onApps = { apps = true },
                 onDeviceName = { deviceName = it; store.setText("deviceName", it); notify("Имя устройства сохранено") },
+                onWorkers = { n -> current?.let { store.updateWorkers(it.id, n); reload() } },
             ), onDismiss = { settings = false })
             availableUpdate?.takeIf { !dionLogin && !login }?.let { update ->
                 AlertDialog(onDismissRequest = { updateDownloadJob?.cancel(); availableUpdate = null },

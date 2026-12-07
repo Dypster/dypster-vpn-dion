@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_bg"
+    android:orientation="horizontal" android:gravity="center_vertical" android:padding="12dp">
+    <FrameLayout android:id="@+id/widget_btn" android:layout_width="56dp" android:layout_height="56dp" android:background="@drawable/widget_btn_off">
+        <ImageView android:id="@+id/widget_icon" android:layout_width="28dp" android:layout_height="28dp" android:layout_gravity="center"
+            android:src="@drawable/ic_spark_light" android:contentDescription="Dypster VPN" />
+    </FrameLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="12dp">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Dypster VPN"
+            android:textColor="#F2F2EA" android:textSize="15sp" android:textStyle="bold" />
+        <TextView android:id="@+id/widget_status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="выключен"
+            android:textColor="#A3A59A" android:textSize="13sp" />
+    </LinearLayout>
+</LinearLayout>
