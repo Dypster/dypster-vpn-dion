@@ -34,6 +34,7 @@ import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun ClientEditor(config: JSONObject, onDismiss: () -> Unit, onSave: (JSONObject) -> Unit) {
+    if (config.has("box")) { BoxEditor(config, onDismiss, onSave); return }
     var mode by remember(config) { mutableStateOf(config.optString("mode", "csqtt")) }
     var wgConfig by remember(config) { mutableStateOf(config.optString("wgQuickConfig")) }
     var name by remember(config) { mutableStateOf(config.optString("name", "Мой клиент")) }
@@ -186,6 +187,21 @@ import org.json.JSONObject
                     }
                 })
             }
+        }
+    }
+}
+
+/** Dypster: ключ VLESS / Hysteria2 — только название, сама ссылка не показывается. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun BoxEditor(config: JSONObject, onDismiss: () -> Unit, onSave: (JSONObject) -> Unit) {
+    var name by remember(config) { mutableStateOf(config.optString("name")) }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 24.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Ключ ${config.optString("mode").uppercase()}", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Text("Сервер ${config.optString("host")}:${config.optInt("port")}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(name, { name = it.take(64) }, label = { Text("Название") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Button(onClick = { onSave(JSONObject(config.toString()).put("name", name.trim())) }, enabled = name.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().height(52.dp)) { Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)); Text("  Сохранить") }
         }
     }
 }

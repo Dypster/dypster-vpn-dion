@@ -169,9 +169,21 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         fun importText(value: String) {
             scope.launch {
                 try {
+                    val low = value.trim().lowercase()
+                    val boxLink = low.startsWith("vless://") || low.startsWith("hysteria2://") || low.startsWith("hy2://")
+                    if (boxLink && !advanced) { notify("Ключи VLESS и Hysteria2 — в продвинутом режиме (Настройки)"); return@launch }
                     val parsed = withContext(Dispatchers.Default) { Mobile.importProfile(value) }
-                    editor = JSONObject(parsed); editId = null; importing = false; raw = ""
-                } catch (_: Exception) { notify("Не удалось прочитать клиент. Поддерживаются ссылки SRTP (vkturnproxy://, vbridge://), CSQTT и JSON-файлы") }
+                    val json = JSONObject(parsed)
+                    if (json.has("box")) { // Dypster: VLESS / Hysteria2 — сохраняем сразу
+                        withContext(Dispatchers.IO) { store.save(parsed, java.util.UUID.randomUUID().toString()) }
+                        reload(); importing = false; raw = ""; tab = 1
+                        notify("Ключ ${json.optString("mode").uppercase()} добавлен")
+                    } else { editor = json; editId = null; importing = false; raw = "" }
+                } catch (e: Exception) {
+                    val m = e.message.orEmpty()
+                    notify(if (m.isNotBlank() && !m.startsWith("Не удалось прочитать")) m.take(160)
+                        else "Не удалось прочитать ключ. Подходят ссылки Dypster (csqtt://)" + if (advanced) ", vless:// и hysteria2://" else "")
+                }
             }
         }
         fun launchConnection(id: String) {

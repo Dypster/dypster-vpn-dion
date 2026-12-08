@@ -14,5 +14,5 @@ mobile_version=v0.0.0-20261202152028-1141fba19917
 cd "$android_root/core"
 # anet's Android interface enumeration uses net.zoneCache. Go 1.26's linker
 # requires this explicit compatibility flag for that upstream dependency.
-gomobile bind -ldflags="-checklinkname=0 -extldflags=-Wl,-z,max-page-size=16384" -target="${ANDROID_ABIS:-android/arm64,android/arm,android/amd64}" \
-  -androidapi 26 -javapkg=com.prodject.vbridge.core -o "$android_root/app/libs/vbridge-core.aar" ./mobile
+gomobile bind -ldflags="-s -w -checklinkname=0 -extldflags=-Wl,-z,max-page-size=16384" -target="${ANDROID_ABIS:-android/arm64,android/arm}" \
+  -androidapi 26 -tags "${CORE_TAGS:-with_gvisor,with_quic,with_utls}" -javapkg=com.prodject.vbridge.core -o "$android_root/app/libs/vbridge-core.aar" ./mobile

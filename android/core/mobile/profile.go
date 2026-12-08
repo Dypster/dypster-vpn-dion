@@ -31,6 +31,7 @@ type profile struct {
 	Cookie        string   `json:"cookie,omitempty"`
 	UseDION       bool     `json:"useDION,omitempty"`
 	Expires       int64    `json:"expires,omitempty"` // Dypster: срок ключа (unix), из &exp=
+	Box           string   `json:"box,omitempty"`     // Dypster: исходная ссылка vless:// / hysteria2:// (sing-box)
 }
 
 // ImportProfile accepts SRTP vkturnproxy/vbridge links, encrypted CSQTT
@@ -41,7 +42,12 @@ func ImportProfile(raw string) (string, error) {
 	}
 	raw = strings.TrimSpace(raw)
 	var p profile
-	if strings.HasPrefix(strings.ToLower(raw), "vkturnproxy://") || strings.HasPrefix(strings.ToLower(raw), "vbridge://") {
+	if isBoxLink(raw) { // Dypster: VLESS / Hysteria2
+		var err error
+		if p, err = importBoxLink(raw); err != nil {
+			return "", err
+		}
+	} else if strings.HasPrefix(strings.ToLower(raw), "vkturnproxy://") || strings.HasPrefix(strings.ToLower(raw), "vbridge://") {
 		var err error
 		p, err = importSRTPLink(raw)
 		if err != nil {
@@ -154,6 +160,14 @@ func invalidProfile() error {
 	return errors.New("Не удалось прочитать клиент. Нужна ссылка SRTP (vkturnproxy://, vbridge://), CSQTT или JSON Connector")
 }
 func (p *profile) validate() error {
+	if p.Box != "" { // Dypster: ключ sing-box проверяется разбором ссылки
+		out, err := boxOutbound(p.Box)
+		if err != nil {
+			return err
+		}
+		p.Mode = out["type"].(string)
+		return nil
+	}
 	if p.Mode == "" {
 		p.Mode = "csqtt"
 	}

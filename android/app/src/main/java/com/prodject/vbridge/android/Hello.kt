@@ -25,7 +25,7 @@ internal object Hello {
 
     /** Блокирующий вызов, звать не из главного потока. null — сервер недоступен. */
     fun ping(context: Context, profile: ClientProfile): HelloInfo? = runCatching {
-        if (profile.password.isBlank()) return null
+        if (profile.password.isBlank()) { ConnectorState.hello.value = null; return null } // ключи VLESS/Hysteria2 — без отметки
         val store = ClientStore(context)
         val body = JSONObject()
             .put("k", keyHash(profile.password)).put("d", store.deviceId()).put("n", deviceName(store))

@@ -48,6 +48,7 @@ type Session struct {
 	dion      *proxy.DIONSession
 	peer      *net.UDPAddr
 	stopOnce  sync.Once
+	box       *boxInstance // Dypster: VLESS / Hysteria2
 }
 
 var sessions struct {
@@ -78,7 +79,11 @@ func NewSession(configuration string, observer Observer) (*Session, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Session{ctx: ctx, cancel: cancel, cfg: cfg, observer: observer, down: make(chan []byte, 256), done: make(chan struct{})}
 	sessions.active = s
-	go s.run()
+	if cfg.Box != "" {
+		go s.runBox()
+	} else {
+		go s.run()
+	}
 	return s, nil
 }
 
@@ -243,6 +248,15 @@ func (s *Session) Stats() string {
 	e, transport, dion, target := s.engine, s.transport, s.dion, s.target
 	s.mu.Unlock()
 	values := map[string]any{"up": int64(0), "down": int64(0), "workers": 0, "target": s.cfg.Workers}
+	s.mu.Lock()
+	b := s.box
+	s.mu.Unlock()
+	if s.cfg.Box != "" {
+		values["target"] = 1
+		if b != nil {
+			values["up"], values["down"], values["workers"] = b.up.Load(), b.down.Load(), 1
+		}
+	}
 	if target > 0 {
 		values["target"] = target
 	}
@@ -265,6 +279,11 @@ func (s *Session) Stats() string {
 }
 func (s *Session) PathChanged() {
 	s.mu.Lock()
+	if b := s.box; b != nil {
+		s.mu.Unlock()
+		b.resetNetwork()
+		return
+	}
 	e, dion, transport := s.engine, s.dion, s.transport
 	s.mu.Unlock()
 	if dion != nil {
@@ -303,6 +322,9 @@ func (s *Session) log(message string) { s.observer.OnLog(s.redact(message)) }
 // Android supplies raw IP packets, without Apple's four-byte address-family
 // header. Never use Darwin's NativeTun or privileged interface ioctls here.
 func (s *Session) Attach(fd int) error {
+	if s.cfg.Box != "" {
+		return s.attachBox(fd)
+	}
 	if s.cfg.Mode == "srtp" {
 		return s.attachSRTP(fd)
 	}
