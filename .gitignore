@@ -8,3 +8,9 @@ android/.gradle/
 android/app/libs/
 *.jks
 keystore.properties
+
+windows/dist/
+windows/icon.ico
+windows/LICENSE.txt
+android/core/cmd/dypster-desktop/*.syso
+dist/test-*

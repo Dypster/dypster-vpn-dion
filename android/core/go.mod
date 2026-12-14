@@ -5,6 +5,7 @@ go 1.26.0
 require (
 	github.com/amnezia-vpn/amneziawg-apple v0.0.0
 	github.com/google/uuid v1.6.0
+	github.com/jchv/go-webview2 v0.0.0-20260205173254-56598839c808
 	github.com/pion/logging v0.2.4
 	github.com/pion/turn/v5 v5.0.2
 	github.com/sagernet/sing v0.9.7-0.20261206004712-46da6330808e
@@ -74,6 +75,7 @@ require (
 	github.com/huin/goupnp v1.3.0 // indirect
 	github.com/insomniacslk/dhcp v0.0.0-20260220084031-5adc3eb26f91 // indirect
 	github.com/jackpal/go-nat-pmp v1.0.2 // indirect
+	github.com/jchv/go-winloader v0.0.0-20250406163304-c1995be93bd1 // indirect
 	github.com/jsimonetti/rtnetlink v1.4.1 // indirect
 	github.com/keybase/go-keychain v0.0.1 // indirect
 	github.com/klauspost/compress v1.19.1 // indirect
